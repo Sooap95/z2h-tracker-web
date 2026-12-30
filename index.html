@@ -49,10 +49,16 @@
     background: var(--surface); border: 1px solid var(--line);
     border-radius: 2px; padding: 14px 12px; margin-bottom: 12px;
   }
-  .exo-name {
+  .exo-name, .exo-open {
     font-family: Oswald, sans-serif; font-weight: 600; font-size: 19px;
     text-transform: uppercase; letter-spacing: .03em;
   }
+  .exo-open {
+    display: block; width: 100%; min-height: 44px; padding: 4px 0;
+    border: 0; background: transparent; color: var(--txt); text-align: left;
+    cursor: pointer;
+  }
+  .exo-open:active { color: var(--blue); }
   .exo-meta { color: var(--dim); font-size: 11px; margin: 3px 0 6px; }
   .reason { color: var(--amber); font-size: 11.5px; line-height: 1.5; margin-bottom: 14px; }
   .note { color: var(--dim); font-size: 11px; font-style: italic; margin-top: 10px; line-height: 1.5; }
@@ -60,6 +66,7 @@
     display: grid; grid-template-columns: 56px minmax(0,1fr) 56px auto;
     gap: 6px; align-items: stretch; margin-bottom: 12px;
   }
+  .set-row > * { min-width: 0; }
   .btn {
     min-width: 56px; min-height: 64px; border-radius: 2px;
     border: 1px solid var(--line); background: #1B1F25; color: var(--txt);
@@ -69,11 +76,11 @@
   }
   .btn:active { background: #2A3038; transform: translateY(1px); }
   .w-wrap {
-    position: relative; display: flex;
+    position: relative; display: flex; min-width: 0;
     background: var(--bg); border: 1px solid var(--line); border-radius: 2px;
   }
   .w-input {
-    flex: 1; width: 100%; min-width: 0; min-height: 64px; border: 0;
+    flex: 1; width: 100%; min-width: 0; max-width: 100%; min-height: 64px; border: 0;
     background: transparent; color: var(--txt); text-align: center;
     font-family: Oswald, sans-serif; font-weight: 700;
     font-size: min(30px, 5.5vw);
@@ -101,7 +108,7 @@
     font-size: 11px; font-weight: 600; color: var(--txt);
     background: var(--surface); padding: 0 5px;
   }
-  .r-wrap { position: relative; display: flex; gap: 5px; }
+  .r-wrap { position: relative; display: flex; gap: 5px; min-width: 0; }
   .r-range {
     position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
     z-index: 1; font-size: 10px; color: var(--dim);
@@ -109,7 +116,7 @@
   }
   .r-btn { min-width: 44px; }
   .r-input {
-    width: 52px; min-height: 64px; text-align: center;
+    width: 52px; min-width: 0; min-height: 64px; text-align: center;
     background: var(--bg); color: var(--txt); border: 1px solid var(--line);
     border-radius: 2px; font-family: Oswald, sans-serif; font-weight: 600;
     font-size: 24px; font-variant-numeric: tabular-nums;
@@ -122,8 +129,42 @@
   .segs span.on { background: var(--txt); }
   .card.superset { border-left: 2px solid var(--blue-solid); }
   .ss-tag { color: var(--blue); font-size: 10px; font-weight: 600; letter-spacing: .18em; margin-bottom: 6px; }
-  .superset .exo-name { font-size: 16px; margin-top: 8px; }
+  .superset .exo-name, .superset .exo-open { font-size: 16px; margin-top: 8px; }
   .ss-label { color: var(--dim); font-size: 11px; margin: 10px 0 12px; }
+  .break-banner { background: #1B2433; color: var(--txt); border: 1px solid var(--blue-solid); }
+  .stage-row, .cardio-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stage-row .optional { grid-column: 1 / -1; }
+  .cardio-phase {
+    min-height: 72px; display: flex; align-items: center; justify-content: center;
+    font-family: Oswald, sans-serif; font-size: 28px; letter-spacing: .08em;
+    text-transform: uppercase; border: 1px solid var(--line); margin: 8px 0;
+  }
+  .cardio-phase.effort { background: #3A2A12; color: var(--amber); }
+  .cardio-phase.recovery { background: #152033; color: var(--blue); }
+  .cardio-actions { margin-top: 8px; }
+  .tiny {
+    color: var(--dim); font-size: 11px; line-height: 1.5; margin-top: 8px;
+  }
+  dialog.sheet {
+    width: min(560px, 100%); max-height: 100%; margin: auto; padding: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--txt);
+  }
+  dialog.sheet::backdrop { background: rgba(0, 0, 0, .72); }
+  .sheet-still { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sheet h2 {
+    font-family: Oswald, sans-serif; font-size: 22px; text-transform: uppercase;
+    margin: 8px 0;
+  }
+  .sheet h3 {
+    font-family: Oswald, sans-serif; font-size: 14px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--dim); margin: 12px 0 4px;
+  }
+  .sheet li { margin: 4px 0 4px 16px; font-size: 13px; line-height: 1.45; }
+  .muscle-p { color: var(--amber); } .muscle-s { color: var(--blue); }
+  @media (max-width: 420px) {
+    dialog.sheet { width: 100%; height: 100%; max-height: none; }
+    .sheet-still { grid-template-columns: 1fr 1fr; }
+  }
   .deload-banner {
     background: var(--amber); color: #1A1204;
     font-family: Oswald, sans-serif; font-weight: 600; font-size: 16px;
@@ -187,11 +228,18 @@
 <body>
 <h1 id="title">z2h-tracker</h1>
 <div class="sub" id="subtitle">Chargement…</div>
+<p class="sub" id="guidance"></p>
 <div class="switcher" id="switcher" hidden>
   <div class="switcher-label">Changer de séance</div>
   <div class="switcher-row" id="switcher-row"></div>
 </div>
 <div id="exercises"></div>
+<div id="cardio"></div>
+
+<dialog class="sheet" id="exo-sheet">
+  <button type="button" class="timer-btn" id="exo-sheet-close">Fermer</button>
+  <div id="exo-sheet-body"></div>
+</dialog>
 
 <div class="card" id="meta" hidden>
   <label>Date de la séance</label>
@@ -212,13 +260,15 @@
   <input class="meta-input" type="password" id="f-token">
   <button type="button" class="btn" style="width:100%;margin-top:8px;font-size:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase" id="save-token">Enregistrer le token</button>
   <label class="check-row"><input type="checkbox" id="f-alarm" checked> Bip de fin de repos</label>
-  <div class="note">front v11 — chrono sans couper YouTube : vibration + notif, bip seulement à zéro (ou au retour sur l'onglet si iOS a gelé la page).</div>
+  <div class="note">front v12 — fiches d'exercices et vélo 8/12 après les poids (lundi et vendredi). Le bip ne tourne pas en boucle : YouTube n'est pas coupé.</div>
 </details>
 <div class="knurl"></div>
 <a class="nav" href="daily.html">Suivi quotidien →</a>
 <a class="nav" href="meals.html">Nutrition →</a>
 <a class="nav" href="stats.html">Graphes →</a>
 
+<script src="library.js"></script>
+<script src="cardio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

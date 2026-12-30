@@ -22,24 +22,53 @@ async function ghGet(path) {
   });
 }
 
+function daysSinceSession(iso, nowMs) {
+  if (!iso) return null;
+  const then = Date.parse(iso + "T00:00:00Z");
+  if (Number.isNaN(then)) return null;
+  return Math.floor((nowMs - then) / 86400000);
+}
+
+function cautiousRestart(iso, nowMs) {
+  const days = daysSinceSession(iso, nowMs);
+  return days != null && days >= 21;
+}
+
+function applyPack(pack) {
+  plansByTemplate = pack.plans || {};
+  recommendedTemplate = pack.recommended;
+  let key = recommendedTemplate;
+  try {
+    const params = new URLSearchParams(location.search);
+    const forced = params.get && params.get("template");
+    if (forced && plansByTemplate[forced]) key = forced;
+    else {
+      const saved = sessionStorage.getItem("z2h_template");
+      if (saved && plansByTemplate[saved]) key = saved;
+    }
+  } catch (_) {}
+  plan = plansByTemplate[key] || plansByTemplate[recommendedTemplate];
+  if (!plan) { $("subtitle").textContent = "Pack de séances illisible."; return; }
+  render();
+}
+
 async function loadPlan() {
   const sub = $("subtitle");
+  // Aperçu local uniquement (?preview=1 + preview-sessions.json). Jamais
+  // utilisé sur GitHub Pages : le fichier n'y est pas publié.
+  try {
+    if (new URLSearchParams(location.search).has("preview")) {
+      const preview = await fetch("preview-sessions.json", { cache: "no-store" });
+      if (preview.ok) { applyPack(await preview.json()); return; }
+    }
+  } catch (_) {}
   if (!token()) { sub.textContent = "⚙️ Renseigne d'abord ton token dans les réglages en bas."; return; }
   sub.textContent = "Chargement de la prochaine séance…";
   try {
     const packRes = await ghGet("state/next-sessions.json");
     if (packRes.ok) {
       const pack = await packRes.json();
-      plansByTemplate = pack.plans || {};
-      recommendedTemplate = pack.recommended;
-      let key = recommendedTemplate;
-      try {
-        const saved = sessionStorage.getItem("z2h_template");
-        if (saved && plansByTemplate[saved]) key = saved;
-      } catch (_) {}
-      plan = plansByTemplate[key] || plansByTemplate[recommendedTemplate];
-      if (!plan) { sub.textContent = "Pack de séances illisible."; return; }
-      render();
+      applyPack(pack);
       return;
     }
     const res = await ghGet("state/next-session.json");
@@ -80,7 +109,15 @@ function render() {
     banner.className = "deload-banner";
     banner.textContent = "SEMAINE DE DELOAD — 1 série par exercice, mêmes charges";
     zone.appendChild(banner);
+  } else if (cautiousRestart(plan.based_on_last_session, Date.now())) {
+    const banner = document.createElement("div");
+    banner.className = "deload-banner break-banner";
+    banner.textContent = "Reprise après interruption — ajuste les charges proposées. Pas d'échec obligatoire.";
+    zone.appendChild(banner);
   }
+  const guidance = $("guidance");
+  if (guidance) guidance.textContent = plan.guidance || "";
+  if (typeof Z2HCardio !== "undefined") Z2HCardio.mount(plan);
 
   plan.exercises.forEach((exo) => {
     rows.push(exo.targets.map(t => ({ weight: t.target_weight_kg, reps: t.rep_max })));
@@ -102,6 +139,11 @@ function render() {
   groups.forEach((indices) => {
     zone.appendChild(indices.length > 1 ? supersetCard(indices) : soloCard(indices[0]));
   });
+  try {
+    const params = new URLSearchParams(location.search);
+    const sheet = params.get && params.get("sheet");
+    if (sheet && typeof Z2HLibrary !== "undefined") Z2HLibrary.open(sheet);
+  } catch (_) {}
 
   $("f-date").value = new Date().toISOString().slice(0, 10);
   $("meta").hidden = false;
@@ -138,7 +180,7 @@ function switchTemplate(key) {
 
 function exoHeader(exo, prefix) {
   return `
-      <div class="exo-name">${prefix}${exo.name}</div>
+      <button type="button" class="exo-open" data-exo="${exo.id}">${prefix}${exo.name}</button>
       <div class="exo-meta">${exo.set_type} · repos ${fmtRest(exo.rest_s)}
         · dernière fois : ${exo.last_done_on ?? "jamais"}</div>
       <div class="reason">${exo.reason}</div>`;
@@ -289,6 +331,8 @@ function soundEnabled() {
 }
 
 function ensureAudio() {
+  // Créé seulement au moment du bip — un oscillateur / WAV silencieux
+  // en boucle vole la session audio iOS et coupe YouTube / podcasts.
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   if (!audioCtx) audioCtx = new AC();
@@ -370,6 +414,9 @@ function finishTimer(btn, total, prefix, announce) {
   btn.textContent = `▶ Repos ${prefix}${fmtRest(total)}`;
   syncBackgroundHold();
   if (!announce) return;
+  // iOS gèle le JS des onglets en fond. Sans keep-alive audio (qui coupe
+  // les vidéos), l'alarme part maintenant si l'écran est visible, sinon
+  // au retour sur l'onglet — le décompte reste juste via Date.now().
   if (document.visibilityState === "visible") announceRestDone();
   else pendingAlarm = true;
 }
@@ -433,6 +480,7 @@ async function send() {
     duration_min: $("f-dur").value ? +$("f-dur").value : null,
     bodyweight_kg: $("f-bw").value ? +$("f-bw").value : null,
     notes: $("f-notes").value,
+    ...(plan.prescription ? { prescription: plan.prescription } : {}),
     ...(plan.deload ? { deload: true } : {}),
     exercises: plan.exercises.map((exo, i) => ({
       id: exo.id,
@@ -441,6 +489,10 @@ async function send() {
     })).filter(e => e.sets.length > 0),
   };
   if (session.exercises.length === 0) { return status("Aucune série remplie.", true); }
+  if (typeof Z2HCardio !== "undefined") {
+    const cardioLog = Z2HCardio.journal();
+    if (cardioLog) session.cardio = cardioLog;
+  }
 
   const path = `data/sessions/${date}_${plan.template}.json`;
   $("send").disabled = true;
@@ -491,5 +543,10 @@ $("save-token").addEventListener("click", () => {
   loadPlan();
 });
 $("send").addEventListener("click", send);
+document.addEventListener("click", (ev) => {
+  const btn = ev.target && ev.target.closest && ev.target.closest("[data-exo]");
+  if (!btn || typeof Z2HLibrary === "undefined") return;
+  Z2HLibrary.open(btn.getAttribute("data-exo"));
+});
 bindAlarmToggle();
 loadPlan();

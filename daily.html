@@ -131,10 +131,12 @@
   <!-- §5 : l'indicateur de progression est le MINIMUM hebdo du poids,
        jamais la moyenne — c'est lui qu'on met en avant. -->
   <div class="min" id="week-min"></div>
+  <div class="min" id="weight-avg"></div>
 </div>
 
 <div class="card">
   <div class="card-title">Mensurations (hebdo ou mensuel)</div>
+  <div class="min" id="waist-last">Dernier tour de taille : —</div>
   <label>Tour de taille (cm)</label>
   <input class="meta-input" type="number" inputmode="decimal" step="0.5" id="f-waist" placeholder="—">
   <label>Tour de bras (cm)</label>
@@ -234,6 +236,24 @@ function renderHistory() {
   $("week-min").textContent = weights.length
     ? `Minimum sur 7 jours : ${Math.min(...weights)} kg — c'est LUI l'indicateur, pas la moyenne.`
     : "";
+  const avg = movingAverage7(entries());
+  const avgEl = $("weight-avg");
+  if (avgEl) {
+    avgEl.textContent = avg == null ? "" : `Moyenne mobile sur 7 jours : ${avg} kg`;
+  }
+}
+
+function movingAverage7(rows) {
+  const weighed = rows.filter(e => e.weight !== "" && e.weight != null && !isNaN(parseFloat(e.weight)));
+  if (!weighed.length) return null;
+  const last = weighed[weighed.length - 1];
+  const end = Date.parse(last.date + "T00:00:00Z");
+  const start = end - 6 * 86400000;
+  const window = weighed.filter(e => {
+    const t = Date.parse(e.date + "T00:00:00Z");
+    return t >= start && t <= end;
+  });
+  return Math.round(window.reduce((sum, e) => sum + parseFloat(e.weight), 0) / window.length * 100) / 100;
 }
 
 function prefillToday() {
@@ -350,6 +370,44 @@ async function saveMeas() {
   }
 }
 
+async function loadMeasurements() {
+  const last = $("waist-last");
+  if (!token()) {
+    if (last) last.textContent = "Dernier tour de taille : connecte-toi avec le token (écran séance).";
+    return;
+  }
+  try {
+    const res = await fetch(`${MEAS_API}?ref=${BRANCH}`, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token()}` },
+    });
+    if (!res.ok) {
+      if (last) last.textContent = "Dernier tour de taille : —";
+      return;
+    }
+    const meta = await res.json();
+    const lines = decodeURIComponent(escape(atob(meta.content.replace(/\n/g, "")))).trim().split("\n");
+    const rows = lines.slice(1).filter(Boolean).map(line => {
+      const [date, waist, arm, shoulders] = line.split(",");
+      return { date, waist, arm, shoulders };
+    }).filter(row => row.date);
+    if (!rows.length) {
+      if (last) last.textContent = "Dernier tour de taille : —";
+      return;
+    }
+    const latest = rows[rows.length - 1];
+    if (last) last.textContent = `Dernier tour de taille : ${latest.waist || "—"} cm le ${latest.date}`;
+    const today = rows.find(row => row.date === $("f-date").value);
+    if (today) {
+      $("f-waist").value = today.waist || "";
+      $("f-arm").value = today.arm || "";
+      $("f-shoulders").value = today.shoulders || "";
+    }
+  } catch (err) {
+    if (last) last.textContent = `Tour de taille illisible (${err.message})`;
+  }
+}
+
 function statusMeas(msg, isErr, isOk) {
   const el = $("status-meas");
   el.textContent = msg;
@@ -379,8 +437,9 @@ $("send").addEventListener("click", save);
 $("send-meas").addEventListener("click", saveMeas);
 loadAdvice();
 $("f-date").value = new Date().toISOString().slice(0, 10);
-$("f-date").addEventListener("change", prefillToday);
+$("f-date").addEventListener("change", () => { prefillToday(); loadMeasurements(); });
 loadCsv();
+loadMeasurements();
 </script>
 </body>
 </html>
